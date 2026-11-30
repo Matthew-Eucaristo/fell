@@ -27,3 +27,28 @@ jobs:
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
+  # The AUR package, built and installed with makepkg on Arch (Omarchy's base).
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 20
+    steps:
+      - run: pacman -Syu --noconfirm --needed base-devel git go sudo
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: makepkg
+        run: |
+          useradd -m builder && echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          install -d -o builder /home/builder/pkg && install -o builder packaging/aur/PKGBUILD /home/builder/pkg/
+          cd /home/builder/pkg
+          sudo -u builder makepkg --printsrcinfo > /dev/null
+          sudo -u builder makepkg --syncdeps --install --noconfirm
+      - name: Run it
+        shell: sudo -H -u builder bash -e {0}
+        run: |
+          cd "$HOME"
+          fell --version | grep -qF "$(sed -n 's/^pkgver=//p' /home/builder/pkg/PKGBUILD)"
+          fell capabilities --json | grep -q '"schema_version": 1'
+          git init -q -b main app && git -C app -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+          git -C app worktree add -q --detach "$HOME/app-wt"
+          fell scan --json "$HOME" | grep -q app-wt
+          test -d app-wt
