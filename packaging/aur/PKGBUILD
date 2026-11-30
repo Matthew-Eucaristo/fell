@@ -1,0 +1,40 @@
+# Maintainer: Matthew Eucaristo
+pkgname=fell
+pkgver=0.1.4
+pkgrel=1
+pkgdesc="Find and safely clean up git worktrees left behind by AI coding agents"
+arch=('x86_64' 'aarch64')
+url="https://github.com/Matthew-Eucaristo/fell"
+license=('MIT')
+depends=('glibc' 'git')
+makedepends=('go')
+checkdepends=('git')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('60869dd90ce369319cd9f7e32def729dcd7c498fd4d0e63966237b135da23e4a')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  export GOPATH="$srcdir/gopath"
+  go mod download
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export GOPATH="$srcdir/gopath"
+  export CGO_CPPFLAGS="$CPPFLAGS" CGO_CFLAGS="$CFLAGS" CGO_CXXFLAGS="$CXXFLAGS" CGO_LDFLAGS="$LDFLAGS"
+  export GOFLAGS="-buildmode=pie -trimpath -mod=readonly -modcacherw"
+  go build -ldflags "-linkmode=external -X main.version=$pkgver" -o "$pkgname" .
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  export GOPATH="$srcdir/gopath"
+  go test ./...
+  ./"$pkgname" --version | grep -qF "$pkgver"
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 "$pkgname" "$pkgdir/usr/bin/$pkgname"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
